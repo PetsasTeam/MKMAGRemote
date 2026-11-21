@@ -251,6 +251,10 @@ const en = {
   // Onboarding
   'onboard.skip': 'Skip',
   'onboard.next': 'Next',
+  'onboard.startTrial': 'Start my free day',
+  'onboard.trialFine':
+    'Free for 24 hours. Apple asks you to confirm once; nothing is charged and nothing renews.',
+  'onboard.notNow': 'Not now',
   'onboard.start': 'Get started',
   'onboard.title1': 'Your MAG box, in your pocket',
   'onboard.body1':

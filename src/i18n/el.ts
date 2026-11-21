@@ -240,6 +240,10 @@ const el: Record<keyof typeof en, string> = {
 
   'onboard.skip': 'Παράλειψη',
   'onboard.next': 'Επόμενο',
+  'onboard.startTrial': 'Ξεκινήστε τη δωρεάν ημέρα',
+  'onboard.trialFine':
+    'Δωρεάν για 24 ώρες. Η Apple ζητά μία επιβεβαίωση· δεν γίνεται χρέωση και τίποτα δεν ανανεώνεται.',
+  'onboard.notNow': 'Όχι τώρα',
   'onboard.start': 'Ξεκινάμε',
   'onboard.title1': 'Το MAG σας, στην τσέπη σας',
   'onboard.body1':

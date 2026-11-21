@@ -4,7 +4,7 @@
  */
 
 import React from 'react';
-import { StatusBar, StyleSheet, View } from 'react-native';
+import { ActivityIndicator, StatusBar, StyleSheet, View } from 'react-native';
 import { DarkTheme as NavigationDarkTheme, NavigationContainer } from '@react-navigation/native';
 import { createStackNavigator } from '@react-navigation/stack';
 import { Provider as PaperProvider, MD3DarkTheme } from 'react-native-paper';
@@ -91,13 +91,26 @@ const GuideScreen: React.FC<{ navigation: { goBack: () => void } }> = ({ navigat
 /** First-run guide, then the paywall while locked, then the app. */
 function Root(): React.JSX.Element {
   const { ready, settings, updateSettings } = useDevice();
-  const { entitlement } = useEntitlement();
+  const { entitlement, busy } = useEntitlement();
 
   if (!ready || entitlement.status === 'loading') {
     return <View style={styles.blank} />;
   }
   if (!settings.onboardingDone) {
-    return <OnboardingScreen onDone={() => updateSettings({ onboardingDone: true })} />;
+    return (
+      <OnboardingScreen
+        offerTrial={entitlement.status === 'trialAvailable'}
+        onDone={() => updateSettings({ onboardingDone: true })}
+      />
+    );
+  }
+  if (busy && entitlement.status === 'trialAvailable') {
+    // The free-day purchase is finishing; don't flash the unlock screen.
+    return (
+      <View style={[styles.blank, styles.center]}>
+        <ActivityIndicator color={colors.accentText} />
+      </View>
+    );
   }
   if (entitlement.status === 'trialAvailable' || entitlement.status === 'expired') {
     return <PaywallScreen />;
@@ -174,6 +187,10 @@ const styles = StyleSheet.create({
   blank: {
     flex: 1,
     backgroundColor: colors.background,
+  },
+  center: {
+    alignItems: 'center',
+    justifyContent: 'center',
   },
 });
 

@@ -1,11 +1,14 @@
 /**
- * First-run guide: three short pages on getting the box ready. Also opened
- * from Settings → Setup guide.
+ * First-run guide: three short pages on getting the box ready. On first run
+ * the last page also starts the free day (Apple's free "1-day Trial" purchase,
+ * confirmed in one sheet), so new users go straight into the app. Also opened
+ * from Settings → Setup guide, where it just closes.
  */
 import React, { useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
-import { Button, Icon } from 'react-native-paper';
+import { ActivityIndicator, Button, Icon } from 'react-native-paper';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { useEntitlement } from '../context/EntitlementContext';
 import { colors, radius, spacing, type } from '../theme/tokens';
 import { t } from '../i18n';
 
@@ -17,10 +20,13 @@ const PAGES = [
 
 interface Props {
   onDone: () => void;
+  /** First run with the trial unused: the last page starts the free day. */
+  offerTrial?: boolean;
 }
 
-const OnboardingScreen: React.FC<Props> = ({ onDone }) => {
+const OnboardingScreen: React.FC<Props> = ({ onDone, offerTrial = false }) => {
   const [page, setPage] = useState(0);
+  const { startTrial, busy } = useEntitlement();
   const insets = useSafeAreaInsets();
   const last = page === PAGES.length - 1;
   const { icon, title, body } = PAGES[page];
@@ -53,14 +59,36 @@ const OnboardingScreen: React.FC<Props> = ({ onDone }) => {
         ))}
       </View>
 
-      <Button
-        mode="contained"
-        onPress={() => (last ? onDone() : setPage(page + 1))}
-        style={styles.button}
-        contentStyle={styles.buttonContent}
-        labelStyle={styles.buttonLabel}>
-        {last ? t('onboard.start') : t('onboard.next')}
-      </Button>
+      {last && offerTrial ? (
+        <>
+          <Button
+            mode="contained"
+            onPress={async () => {
+              await startTrial();
+              onDone();
+            }}
+            disabled={busy}
+            icon={busy ? undefined : 'gift-outline'}
+            style={styles.button}
+            contentStyle={styles.buttonContent}
+            labelStyle={styles.buttonLabel}>
+            {busy ? <ActivityIndicator color="#FFFFFF" /> : t('onboard.startTrial')}
+          </Button>
+          <Text style={styles.fine}>{t('onboard.trialFine')}</Text>
+          <Pressable onPress={onDone} disabled={busy} hitSlop={8} style={styles.notNow}>
+            <Text style={styles.notNowText}>{t('onboard.notNow')}</Text>
+          </Pressable>
+        </>
+      ) : (
+        <Button
+          mode="contained"
+          onPress={() => (last ? onDone() : setPage(page + 1))}
+          style={styles.button}
+          contentStyle={styles.buttonContent}
+          labelStyle={styles.buttonLabel}>
+          {last ? t('onboard.start') : t('onboard.next')}
+        </Button>
+      )}
     </View>
   );
 };
@@ -127,6 +155,20 @@ const styles = StyleSheet.create({
   },
   buttonContent: {
     height: 54,
+  },
+  fine: {
+    ...type.caption,
+    textAlign: 'center',
+    lineHeight: 17,
+    marginTop: spacing.md,
+  },
+  notNow: {
+    alignSelf: 'center',
+    paddingVertical: spacing.md,
+  },
+  notNowText: {
+    color: colors.textSecondary,
+    fontSize: 15,
   },
   buttonLabel: {
     fontSize: 16,

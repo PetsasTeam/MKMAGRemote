@@ -65,3 +65,4 @@ yarn-error.log
 .fleet/
 ios/build-owner/
 release/
+ios/build-sim/
