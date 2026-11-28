@@ -33,6 +33,8 @@ const en = {
   'home.tryDemo': 'Try a demo box',
   'home.shortcuts': 'SHORTCUTS',
   'home.yourBoxes': 'YOUR BOXES',
+  'home.searching': 'Looking for it on your Wi-Fi…',
+  'home.online': 'On Wi-Fi',
   'home.connected': 'Connected',
   'home.demoSubtitle': 'Demo · no box needed',
   'home.rowHint': 'Opens the remote. Long-press to remove.',

@@ -22,7 +22,9 @@ jest.mock('@react-native-community/netinfo', () => ({
 
 // Imported after the mocks are registered.
 import {
+  findSameBox,
   hostsToScan,
+  isSameBox,
   makeAuraDevice,
   makeMagDevice,
   mergeDiscovered,
@@ -96,5 +98,59 @@ describe('mergeDiscovered', () => {
       protocol: 'aurahd',
       port: 7666,
     });
+  });
+});
+
+describe('finding a saved box again', () => {
+  const info = (name: string, serialNumber: string) => ({
+    name,
+    type: 'MAG424',
+    serialNumber,
+    port: 7666,
+    screenWidth: 1280,
+    screenHeight: 720,
+  });
+  const saved = {
+    ...makeAuraDevice('192.168.10.40', info('1234', 'SN-A')),
+    password: 'secret',
+  };
+
+  it('follows an AuraHD box to its new IP address by serial number', () => {
+    const found = [
+      makeAuraDevice('192.168.10.77', info('Bedroom', 'SN-B')),
+      makeAuraDevice('192.168.10.52', info('1234', 'SN-A')),
+    ];
+    const moved = findSameBox(saved, found);
+    expect(moved).toMatchObject({
+      id: saved.id, // stays the same entry
+      ip: '192.168.10.52',
+      password: 'secret', // keeps what the user entered
+      serial: 'SN-A',
+    });
+  });
+
+  it('does not mistake another box for it', () => {
+    expect(findSameBox(saved, [makeAuraDevice('192.168.10.52', info('1234', 'SN-X'))])).toBe(
+      undefined,
+    );
+    expect(findSameBox(saved, [makeMagDevice('192.168.10.40')])).toBe(undefined);
+  });
+
+  it('finds a MAGic Remote box at its address, or as the only one on the network', () => {
+    const magic = { ...makeMagDevice('192.168.1.20'), pairingCode: '123456' };
+    expect(findSameBox(magic, [makeMagDevice('192.168.1.20')])?.ip).toBe('192.168.1.20');
+    const moved = findSameBox(magic, [makeMagDevice('192.168.1.31')]);
+    expect(moved).toMatchObject({ id: magic.id, ip: '192.168.1.31', pairingCode: '123456' });
+    // Two unknown boxes: no guessing.
+    expect(findSameBox(magic, [makeMagDevice('192.168.1.31'), makeMagDevice('192.168.1.32')])).toBe(
+      undefined,
+    );
+  });
+
+  it('treats a box re-added from the scan screen as the same box', () => {
+    const readded = makeAuraDevice('192.168.10.52', info('1234', 'SN-A'));
+    expect(readded.id).not.toBe(saved.id);
+    expect(isSameBox(saved, readded)).toBe(true);
+    expect(isSameBox(saved, makeAuraDevice('192.168.10.52', info('1234', 'SN-B')))).toBe(false);
   });
 });

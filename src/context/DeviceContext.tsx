@@ -5,6 +5,7 @@
 import React, { createContext, useState, useContext, useCallback, useEffect, useRef } from 'react';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { MAGDevice, AppSettings } from '../types';
+import { isSameBox } from '../services/DeviceDiscoveryService';
 
 interface DeviceContextType {
   currentDevice: MAGDevice | null;
@@ -13,6 +14,8 @@ interface DeviceContextType {
   setCurrentDevice: (device: MAGDevice | null) => void;
   addSavedDevice: (device: MAGDevice) => Promise<void>;
   removeSavedDevice: (deviceId: string) => Promise<void>;
+  /** Update saved boxes in place (e.g. a new IP address), matched by id. */
+  updateSavedDevices: (devices: MAGDevice[]) => Promise<void>;
   updateSettings: (settings: Partial<AppSettings>) => Promise<void>;
   loadSettings: () => Promise<void>;
   /** True once saved settings have been read from storage. */
@@ -76,7 +79,8 @@ export const DeviceProvider: React.FC<{ children: React.ReactNode }> = ({ childr
 
   const addSavedDevice = useCallback(
     async (device: MAGDevice) => {
-      const devices = [...latest.current.savedDevices.filter(d => d.id !== device.id), device];
+      // Replace any entry for the same box (e.g. added again after its IP changed).
+      const devices = [...latest.current.savedDevices.filter(d => !isSameBox(d, device)), device];
       await commit({ ...latest.current, savedDevices: devices, lastDevice: device });
     },
     [commit],
@@ -88,6 +92,21 @@ export const DeviceProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       const lastDevice =
         latest.current.lastDevice?.id === deviceId ? undefined : latest.current.lastDevice;
       await commit({ ...latest.current, savedDevices: devices, lastDevice });
+    },
+    [commit],
+  );
+
+  const updateSavedDevices = useCallback(
+    async (updates: MAGDevice[]) => {
+      const byId = new Map(updates.map(d => [d.id, d]));
+      const current = latest.current;
+      if (!current.savedDevices.some(d => byId.has(d.id))) {
+        return;
+      }
+      const savedDevices = current.savedDevices.map(d => byId.get(d.id) ?? d);
+      const lastDevice =
+        current.lastDevice && (byId.get(current.lastDevice.id) ?? current.lastDevice);
+      await commit({ ...current, savedDevices, lastDevice });
     },
     [commit],
   );
@@ -109,6 +128,7 @@ export const DeviceProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     setCurrentDevice,
     addSavedDevice,
     removeSavedDevice,
+    updateSavedDevices,
     updateSettings,
     loadSettings,
     ready,

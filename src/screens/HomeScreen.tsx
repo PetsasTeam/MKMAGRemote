@@ -2,7 +2,7 @@
  * Home Screen
  * Your MAG boxes: tap one to open the remote, long-press to remove it.
  */
-import React, { useState } from 'react';
+import React, { useCallback, useRef, useState } from 'react';
 import {
   ActivityIndicator,
   Alert,
@@ -15,6 +15,7 @@ import {
 import { Button, Dialog, Icon, Portal, TextInput } from 'react-native-paper';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { StackNavigationProp } from '@react-navigation/stack';
+import { useFocusEffect } from '@react-navigation/native';
 import { RootStackParamList } from '../../App';
 import { useDevice } from '../context/DeviceContext';
 import { useEntitlement } from '../context/EntitlementContext';
@@ -38,19 +39,56 @@ interface Props {
 }
 
 const HomeScreen: React.FC<Props> = ({ navigation }) => {
-  const { savedDevices, removeSavedDevice, currentDevice } = useDevice();
+  const { savedDevices, removeSavedDevice, currentDevice, updateSavedDevices } = useDevice();
+  /** Ids of saved boxes that answered the last network check. */
+  const [online, setOnline] = useState<Set<string>>(new Set());
+  const lastCheck = useRef(0);
+  const busy = useRef(false);
   const [showManualDialog, setShowManualDialog] = useState(false);
   const [manualIp, setManualIp] = useState('');
   const [checkingIp, setCheckingIp] = useState(false);
   const { entitlement } = useEntitlement();
   const keyboardHeight = useKeyboardHeight();
   const insets = useSafeAreaInsets();
-  const { connect, connectingId, pairingDialog } = useMagConnect(device =>
+  const { connect, connectingId, searchingId, pairingDialog } = useMagConnect(device =>
     navigation.navigate('Remote', {
       deviceId: device.id,
       deviceName: device.name,
       deviceIp: device.ip,
     }),
+  );
+
+  // Each time the screen appears (at most every 30 s), quietly look for the
+  // saved boxes on the Wi-Fi: mark the ones that answer and pick up any new
+  // IP address the router gave them, so tapping a box just connects.
+  const checkBoxes = useCallback(() => {
+    const boxes = savedDevices.filter(d => d.protocol !== 'demo');
+    if (boxes.length === 0 || busy.current || Date.now() - lastCheck.current < 30000) {
+      return;
+    }
+    busy.current = true;
+    lastCheck.current = Date.now();
+    DeviceDiscoveryService.locate(boxes)
+      .then(async found => {
+        const moved = found.filter(f => {
+          const before = boxes.find(b => b.id === f.id);
+          return before && (before.ip !== f.ip || before.port !== f.port);
+        });
+        if (moved.length > 0) {
+          await updateSavedDevices(moved);
+        }
+        setOnline(new Set(found.map(f => f.id)));
+      })
+      .catch(() => setOnline(new Set())) // not on Wi-Fi
+      .finally(() => {
+        busy.current = false;
+      });
+  }, [savedDevices, updateSavedDevices]);
+
+  useFocusEffect(
+    useCallback(() => {
+      checkBoxes();
+    }, [checkBoxes]),
   );
 
   const handleManualConnect = async () => {
@@ -85,6 +123,8 @@ const HomeScreen: React.FC<Props> = ({ navigation }) => {
   const renderDevice = ({ item }: { item: MAGDevice }) => {
     const connected = isConnected(item);
     const connecting = connectingId === item.id;
+    const searching = searchingId === item.id;
+    const isOnline = online.has(item.id);
     return (
       <Pressable
         onPress={() => connect(item)}
@@ -99,6 +139,7 @@ const HomeScreen: React.FC<Props> = ({ navigation }) => {
             size={22}
             color={connected ? colors.accentText : colors.textSecondary}
           />
+          {isOnline && !connected && <View style={styles.onlineDot} />}
         </View>
         <View style={styles.rowText}>
           <Text style={styles.rowTitle} numberOfLines={1}>
@@ -107,9 +148,13 @@ const HomeScreen: React.FC<Props> = ({ navigation }) => {
           <Text style={[styles.rowSubtitle, connected && styles.connectedText]} numberOfLines={1}>
             {connected
               ? t('home.connected')
-              : item.protocol === 'demo'
-                ? t('home.demoSubtitle')
-                : item.ip}
+              : searching
+                ? t('home.searching')
+                : item.protocol === 'demo'
+                  ? t('home.demoSubtitle')
+                  : isOnline
+                    ? `${item.ip} · ${t('home.online')}`
+                    : item.ip}
           </Text>
         </View>
         {connecting ? (
@@ -342,6 +387,17 @@ const styles = StyleSheet.create({
     backgroundColor: colors.control,
     alignItems: 'center',
     justifyContent: 'center',
+  },
+  onlineDot: {
+    position: 'absolute',
+    right: 5,
+    bottom: 5,
+    width: 9,
+    height: 9,
+    borderRadius: 5,
+    backgroundColor: colors.success,
+    borderWidth: 1.5,
+    borderColor: colors.control,
   },
   tileActive: {
     backgroundColor: colors.accentSoft,

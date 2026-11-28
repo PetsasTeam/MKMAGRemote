@@ -2,6 +2,10 @@
  * Shared "connect to a MAG box" flow. MAGic Remote boxes pair first (code on
  * the TV); AuraHD boxes ask for the box's Remote control password. Either
  * way the device is saved with its key and reported to the caller.
+ *
+ * If a box doesn't answer at its saved address, the network is searched for
+ * the same box first: routers often give a box a new IP address after a
+ * restart, and the box should still just connect.
  */
 import React, { useState } from 'react';
 import { Alert } from 'react-native';
@@ -9,12 +13,15 @@ import PairingDialog from '../components/PairingDialog';
 import PasswordDialog from '../components/PasswordDialog';
 import { useDevice } from '../context/DeviceContext';
 import MAGService from '../services/MAGService';
+import DeviceDiscoveryService from '../services/DeviceDiscoveryService';
 import { MAGDevice } from '../types';
 import { t } from '../i18n';
 
 export function useMagConnect(onConnected: (device: MAGDevice) => void) {
-  const { addSavedDevice, setCurrentDevice } = useDevice();
+  const { addSavedDevice, setCurrentDevice, updateSavedDevices } = useDevice();
   const [connectingId, setConnectingId] = useState<string | null>(null);
+  /** The box being searched for on the network after it didn't answer. */
+  const [searchingId, setSearchingId] = useState<string | null>(null);
   const [pairingDevice, setPairingDevice] = useState<MAGDevice | null>(null);
   const [passwordDevice, setPasswordDevice] = useState<MAGDevice | null>(null);
   const [passwordError, setPasswordError] = useState('');
@@ -24,9 +31,34 @@ export function useMagConnect(onConnected: (device: MAGDevice) => void) {
     setPasswordDevice(device);
   };
 
-  const openSession = async (device: MAGDevice) => {
+  /** Search the network for `device` at a new address; null if not found there. */
+  const relocate = async (device: MAGDevice): Promise<MAGDevice | null> => {
+    if (device.protocol === 'demo') {
+      return null;
+    }
+    setSearchingId(device.id);
+    try {
+      const [moved] = await DeviceDiscoveryService.locate([device]);
+      return moved && (moved.ip !== device.ip || moved.port !== device.port) ? moved : null;
+    } catch {
+      return null; // not on Wi-Fi: the unreachable message explains it
+    } finally {
+      setSearchingId(null);
+    }
+  };
+
+  const openSession = async (device: MAGDevice, searched = false) => {
+    DeviceDiscoveryService.stopScan(); // a background scan would slow the connection
     setConnectingId(device.id);
-    const result = await MAGService.connect(device);
+    let result = await MAGService.connect(device);
+    if (result === 'unreachable' && !searched) {
+      const moved = await relocate(device);
+      if (moved) {
+        await updateSavedDevices([moved]);
+        device = moved;
+        result = await MAGService.connect(device);
+      }
+    }
     setConnectingId(null);
 
     if (result === 'ok') {
@@ -89,5 +121,5 @@ export function useMagConnect(onConnected: (device: MAGDevice) => void) {
     </>
   );
 
-  return { connect, connectingId, pairingDialog };
+  return { connect, connectingId, searchingId, pairingDialog };
 }

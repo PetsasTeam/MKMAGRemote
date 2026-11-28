@@ -32,6 +32,8 @@ const el: Record<keyof typeof en, string> = {
   'home.tryDemo': 'Δοκιμάστε ένα demo box',
   'home.shortcuts': 'ΣΥΝΤΟΜΕΥΣΕΙΣ',
   'home.yourBoxes': 'ΤΑ BOX ΣΑΣ',
+  'home.searching': 'Αναζήτηση στο Wi-Fi…',
+  'home.online': 'Στο Wi-Fi',
   'home.connected': 'Συνδεδεμένο',
   'home.demoSubtitle': 'Demo · χωρίς box',
   'home.rowHint': 'Ανοίγει το τηλεχειριστήριο. Πατήστε παρατεταμένα για αφαίρεση.',

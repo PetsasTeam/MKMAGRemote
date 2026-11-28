@@ -56,6 +56,55 @@ export function mergeDiscovered(
   return [...list.filter(d => d.id !== device.id), device];
 }
 
+const protocolOf = (device: MAGDevice) => device.protocol ?? 'magic';
+
+/**
+ * Whether two entries are the same physical box. AuraHD boxes report a serial
+ * number, which survives the router handing out a new IP address; otherwise
+ * the address and port must match.
+ */
+export function isSameBox(a: MAGDevice, b: MAGDevice): boolean {
+  if (a.id === b.id) {
+    return true;
+  }
+  if (protocolOf(a) !== protocolOf(b)) {
+    return false;
+  }
+  if (a.serial && b.serial) {
+    return a.serial === b.serial;
+  }
+  return a.ip === b.ip && a.port === b.port;
+}
+
+/**
+ * Find a saved box among scan results, even if its IP address changed. Uses
+ * the serial number, then the address, then (for boxes that report neither)
+ * the box's name, and finally a lone box of the same kind when nothing else
+ * identifies it. Returns the saved entry with its new address, keeping its
+ * id, password and pairing code, or undefined if the box wasn't found.
+ */
+export function findSameBox(saved: MAGDevice, found: DiscoveredDevice[]): MAGDevice | undefined {
+  const candidates = found.filter(d => protocolOf(d) === protocolOf(saved));
+  const match =
+    (saved.serial && candidates.find(d => d.serial === saved.serial)) ||
+    candidates.find(d => d.ip === saved.ip && d.port === saved.port) ||
+    (!saved.serial && candidates.filter(d => d.name === saved.name).length === 1
+      ? candidates.find(d => d.name === saved.name)
+      : undefined) ||
+    (!saved.serial && candidates.length === 1 ? candidates[0] : undefined);
+  if (!match) {
+    return undefined;
+  }
+  return {
+    ...saved,
+    ip: match.ip,
+    port: match.port,
+    serial: saved.serial ?? match.serial,
+    screenWidth: match.screenWidth ?? saved.screenWidth,
+    screenHeight: match.screenHeight ?? saved.screenHeight,
+  };
+}
+
 function ipToInt(ip: string): number {
   return ip.split('.').reduce((acc, part) => acc * 256 + Number(part), 0);
 }
@@ -248,6 +297,21 @@ class DeviceDiscoveryService {
     ]);
     const info = aura.get(trimmed);
     return probed ?? (info ? makeAuraDevice(trimmed, info) : null);
+  }
+
+  /**
+   * Scan the network for saved boxes. Returns each one that answered, with its
+   * current address (which may have changed since it was saved).
+   */
+  async locate(saved: MAGDevice[]): Promise<MAGDevice[]> {
+    const boxes = saved.filter(d => d.protocol !== 'demo');
+    if (boxes.length === 0) {
+      return [];
+    }
+    const found = await this.scanNetwork();
+    return boxes
+      .map(box => findSameBox(box, found))
+      .filter((box): box is MAGDevice => box !== undefined);
   }
 
   stopScan(): void {
